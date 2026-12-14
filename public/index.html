@@ -1148,5 +1148,104 @@
     loadGlbsFromGitHubApi();
     requestAnimationFrame(animate);
   </script>
+
+<script id="glb-mp4-patch">
+async function loadGlbsFromGitHubApi(slotsMap) {
+  try {
+    const res = await fetch("https://api.github.com/repos/Mahir-g9/mp4/contents/assets?ref=main");
+    if (!res.ok) return;
+    const entries = await res.json();
+    let glbs = entries.filter((f) => f.type === "file" && f.name.toLowerCase().endsWith(".glb"));
+    const glbDir = entries.find((f) => f.type === "dir" && f.name.toLowerCase() === "glb");
+    if (glbDir) {
+      const sub = await fetch(`https://api.github.com/repos/Mahir-g9/mp4/contents/${encodeURIComponent(glbDir.path)}?ref=main`);
+      if (sub.ok) {
+        const subFiles = await sub.json();
+        glbs = glbs.concat(subFiles.filter((f) => f.type === "file" && f.name.toLowerCase().endsWith(".glb")));
+      }
+    }
+    const primary = glbs.find((f) => f.name.toLowerCase().includes("roblox_r6_rigged")) || glbs[0];
+    if (!primary || !window.THREE || !THREE.GLTFLoader) return;
+
+    const urls = [
+      primary.download_url,
+      `https://raw.githubusercontent.com/Mahir-g9/mp4/main/${primary.path}`,
+      `https://cdn.jsdelivr.net/gh/Mahir-g9/mp4@main/${primary.path}`
+    ].filter(Boolean);
+
+    let buf = null;
+    for (const u of urls) {
+      try { const r = await fetch(u); if (r.ok) { buf = await r.arrayBuffer(); break; } } catch (_) {}
+    }
+    if (!buf) return;
+
+    const loader = new THREE.GLTFLoader();
+    loader.parse(buf, "", (gltf) => {
+      (slotsMap || []).forEach(({ group, scale = 1 }) => {
+        if (!group) return;
+        const cloned = THREE.SkeletonUtils && THREE.SkeletonUtils.clone
+          ? THREE.SkeletonUtils.clone(gltf.scene)
+          : gltf.scene.clone(true);
+        const box = new THREE.Box3().setFromObject(cloned);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        if (size.y > 0.01) cloned.scale.multiplyScalar((1.9 / size.y) * scale);
+        const fitted = new THREE.Box3().setFromObject(cloned);
+        cloned.position.y -= fitted.min.y;
+        group.add(cloned);
+      });
+    });
+  } catch (e) {
+    console.warn("GitHub API GLB load skipped:", e);
+  }
+}
+
+(function () {
+  if (document.getElementById("btnDownloadMp4")) return;
+  const btn = document.createElement("button");
+  btn.id = "btnDownloadMp4";
+  btn.textContent = "⬇ Download MP4";
+  btn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:200;padding:10px 14px;border-radius:10px;border:1px solid #34d399;background:#059669;color:#fff;font-weight:700;cursor:pointer;";
+  document.body.appendChild(btn);
+
+  let busy = false;
+  btn.addEventListener("click", () => {
+    const cvs = document.querySelector("canvas");
+    if (busy || !cvs || !cvs.captureStream) return;
+    busy = true;
+    btn.textContent = "⏳ Rendering...";
+    const stream = cvs.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      try {
+        const fd = new FormData();
+        fd.append("video", new Blob(chunks, { type: mime }), "capture.webm");
+        const res = await fetch("/api/render-mp4", { method: "POST", body: fd });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const mp4Blob = await res.blob();
+        const url = URL.createObjectURL(mp4Blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "in-this-town-invisible-rule.mp4";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        btn.textContent = "✅ Downloaded MP4";
+      } catch (err) {
+        btn.textContent = "❌ Failed: " + err.message;
+      } finally {
+        setTimeout(() => { btn.textContent = "⬇ Download MP4"; busy = false; }, 2500);
+      }
+    };
+    rec.start(250);
+    setTimeout(() => rec.stop(), 10000);
+  });
+})();
+</script>
+
 </body>
 </html>
