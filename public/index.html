@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>In This Town: The Invisible Rule — 3D Story + MP4 Export</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #040508;
+      color: #f3f5fa;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #040508;
+    }
+
+    #stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      transform-origin: center center;
+      overflow: hidden;
+      background: #070a12;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+    }
+
+    #glCanvas {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: block;
+    }
+
+    #vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 45%, transparent 52%, rgba(2, 4, 10, 0.72) 100%);
+      z-index: 10;
+    }
+
+    #flashOverlay {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+      transition: opacity 0.12s ease-out;
+    }
+
+    /* Word-by-word Caption Layer */
+    #captionLayer {
+      position: absolute;
+      left: 60px;
+      right: 60px;
+      bottom: 240px;
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+      min-height: 140px;
+    }
+
+    #capWord {
+      display: inline-block;
+      padding: 16px 36px;
+      border-radius: 22px;
+      background: rgba(6, 9, 18, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 74px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      text-align: center;
+      text-transform: uppercase;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.95);
+      transform: scale(1);
+      transition: transform 0.08s ease-out, color 0.12s ease;
+    }
+
+    #capWord.accent {
+      color: #6ee7ff;
+      border-color: rgba(110, 231, 255, 0.45);
+    }
+
+    #capWord.danger {
+      color: #ff5c77;
+      border-color: rgba(255, 92, 119, 0.5);
+    }
+
+    /* Top Control Bar */
+    #topBar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 100;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .barGroup {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(12, 17, 30, 0.88);
+      color: #f4f7ff;
+      padding: 10px 15px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .btn:hover { background: rgba(24, 34, 58, 0.95); border-color: rgba(255, 255, 255, 0.35); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btnPrimary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: #60a5fa;
+    }
+
+    .btnExport {
+      background: linear-gradient(135deg, #059669, #047857);
+      border-color: #34d399;
+    }
+
+    /* Asset Drawer */
+    #assetDrawer {
+      position: fixed;
+      top: 64px;
+      left: 14px;
+      z-index: 100;
+      width: min(390px, calc(100vw - 28px));
+      background: rgba(10, 14, 24, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+      backdrop-filter: blur(12px);
+    }
+
+    #assetDrawer.open { display: flex; }
+
+    .apiStatusBox {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 9px 11px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+
+    .fieldRow {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .fieldRow label {
+      color: #9fb0d1;
+      font-weight: 600;
+    }
+
+    .fieldRow input[type="file"] {
+      color: #dbe6ff;
+      font-size: 12px;
+    }
+
+    /* Status Pill */
+    #exportStatus {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      background: rgba(8, 12, 22, 0.94);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #ecfdf5;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+    }
+
+    #exportStatus.show { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="topBar">
+    <div class="barGroup">
+      <button id="btnPlay" class="btn btnPrimary">▶ Play</button>
+      <button id="btnRestart" class="btn">↺ Restart</button>
+      <button id="btnAssets" class="btn">📦 Assets & API</button>
+      <button id="btnReloadApi" class="btn">🔄 Reload GitHub GLB</button>
+    </div>
+    <div class="barGroup">
+      <button id="btnDownloadMp4" class="btn btnExport">⬇ Download MP4 (With Captions)</button>
+    </div>
+  </div>
+
+  <div id="assetDrawer">
+    <div id="apiStatusBox" class="apiStatusBox">
+      GitHub API: Checking <code>Mahir-g9/mp4/assets</code>...
+    </div>
+    <div class="fieldRow">
+      <label>Voiceover Audio (MP3 / WAV / M4A)</label>
+      <input id="inputAudio" type="file" accept="audio/*" />
+    </div>
+    <div class="fieldRow">
+      <label>Override Boy / Main GLB (optional)</label>
+      <input id="inputBoyGlb" type="file" accept=".glb,.gltf" />
+    </div>
+    <div class="fieldRow">
+      <label>Override Girl GLB (optional)</label>
+      <input id="inputGirlGlb" type="file" accept=".glb,.gltf" />
+    </div>
+    <div class="fieldRow">
+      <label>Custom Texture PNG (optional)</label>
+      <input id="inputTexPng" type="file" accept="image/png,image/jpeg,image/webp" />
+    </div>
+  </div>
+
+  <div id="exportStatus">
+    <span id="exportStatusText">Preparing MP4 render...</span>
+  </div>
+
+  <div id="viewport">
+    <div id="stage">
+      <canvas id="glCanvas" width="1080" height="1920"></canvas>
+      <div id="vignette"></div>
+      <div id="flashOverlay"></div>
+      <div id="captionLayer">
+        <div id="capWord">IN THIS TOWN</div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="voAudio" crossorigin="anonymous"></audio>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT WORD-BY-WORD CAPTION TIMELINE (00:00.100 -> 01:31.800)
+    // =========================================================================
+    const STORY_DURATION = 92.2;
+    const CAPTIONS = [
+      ["In", 0.1, 0.15], ["this", 0.15, 0.2], ["town,", 0.2, 0.6],
+      ["whenever", 0.7, 1.0], ["someone", 1.0, 1.2], ["ignores", 1.2, 1.6],
+      ["you,", 1.6, 1.8], ["you", 1.8, 2.0], ["start", 2.0, 2.2],
+      ["turning", 2.2, 2.5], ["invisible.", 2.5, 2.9, "accent"],
+      ["And", 3.4, 3.5], ["if", 3.5, 3.6], ["everyone", 3.6, 3.8],
+      ["ignores", 3.8, 4.0], ["you,", 4.0, 4.2], ["you", 4.6, 4.7],
+      ["disappear", 4.7, 5.1, "danger"], ["completely.", 5.1, 5.5, "danger"],
+      ["At", 6.0, 6.1], ["school,", 6.1, 6.3], ["this", 6.3, 6.4],
+      ["happens", 6.4, 6.7], ["all", 6.7, 6.8], ["the", 6.8, 6.9], ["time.", 6.9, 7.2],
+      ["One", 7.6, 7.7], ["morning,", 7.7, 8.0], ["our", 8.0, 8.1],
+      ["teacher", 8.1, 8.4], ["ignored", 8.4, 8.6], ["Marcus", 8.6, 8.9],
+      ["when", 8.9, 9.0], ["he", 9.0, 9.1], ["raised", 9.1, 9.3],
+      ["his", 9.3, 9.4], ["hand", 9.4, 9.8], ["and", 9.8, 9.9],
+      ["his", 9.9, 10.0], ["entire", 10.0, 10.5], ["arm", 10.5, 10.8],
+      ["disappeared.", 10.8, 11.2, "accent"],
+      ["Then", 11.6, 11.7], ["at", 11.7, 11.75], ["lunch,", 11.75, 12.1],
+      ["a", 12.1, 12.2], ["girl", 12.2, 12.3], ["named", 12.3, 12.5],
+      ["Ruby", 12.5, 12.7], ["ignored", 12.7, 13.0], ["her", 13.0, 13.1],
+      ["boyfriend", 13.1, 13.5], ["for", 13.5, 13.6], ["forgetting", 13.6, 13.8],
+      ["their", 13.8, 13.9], ["anniversary.", 13.9, 14.5],
+      ["By", 14.7, 14.8], ["the", 14.8, 14.9], ["time", 14.9, 15.0],
+      ["he", 15.0, 15.1], ["apologized,", 15.1, 15.6], ["he", 16.1, 16.2],
+      ["was", 16.2, 16.3], ["just", 16.3, 16.4], ["a", 16.4, 16.5],
+      ["floating", 16.5, 16.8, "accent"], ["shirt.", 16.8, 17.1, "accent"],
+      ["But", 17.7, 17.75], ["the", 17.75, 17.8], ["worst", 17.8, 18.1],
+      ["person", 18.1, 18.3], ["to", 18.3, 18.4], ["ignore", 18.4, 18.6],
+      ["in", 18.6, 18.65], ["this", 18.65, 18.7], ["town", 18.7, 19.0],
+      ["was", 19.1, 19.2], ["my", 19.2, 19.3], ["grandma.", 19.3, 19.6],
+      ["Last", 20.0, 20.2], ["Christmas,", 20.2, 20.5], ["my", 20.5, 20.6],
+      ["dad", 20.6, 20.8], ["forgot", 20.8, 21.0], ["to", 21.0, 21.05],
+      ["call", 21.05, 21.2], ["her", 21.2, 21.4], ["and", 21.4, 21.5],
+      ["she", 21.5, 21.6], ["went", 21.6, 21.7], ["invisible", 21.7, 22.0, "accent"],
+      ["for", 22.0, 22.1], ["3", 22.1, 22.5], ["days.", 22.5, 22.8],
+      ["So", 23.5, 23.6], ["everyone", 23.6, 23.8], ["in", 23.8, 23.9],
+      ["town", 23.9, 24.1], ["had", 24.1, 24.3], ["one", 24.3, 24.4],
+      ["important", 24.4, 24.8], ["rule.", 24.8, 25.0, "danger"],
+      ["Never", 25.6, 25.8, "danger"], ["ignore", 25.8, 26.1, "danger"],
+      ["someone", 26.1, 26.5], ["for", 26.6, 26.7], ["too", 26.7, 26.8],
+      ["long.", 26.8, 27.0],
+      ["But", 27.6, 27.7], ["one", 27.7, 27.75], ["day,", 27.75, 27.9],
+      ["something", 28.2, 28.4], ["really", 28.4, 28.6], ["weird", 28.6, 28.8],
+      ["happened.", 28.8, 29.0],
+      ["I", 29.5, 29.6], ["was", 29.6, 29.65], ["walking", 29.65, 29.8],
+      ["to", 29.8, 29.9], ["school", 29.9, 30.1], ["and", 30.1, 30.2],
+      ["I", 30.2, 30.25], ["noticed", 30.25, 30.5], ["a", 30.5, 30.6],
+      ["little", 30.6, 30.8], ["boy", 30.8, 31.0], ["standing", 31.0, 31.3],
+      ["completely", 31.3, 31.7], ["alone", 31.7, 31.9], ["at", 31.9, 31.95],
+      ["the", 31.95, 32.0], ["bus", 32.0, 32.1], ["stop.", 32.1, 32.3],
+      ["People", 32.9, 33.0], ["kept", 33.0, 33.2], ["walking", 33.2, 33.4],
+      ["straight", 33.4, 33.6], ["past", 33.6, 33.8], ["him", 33.8, 33.9],
+      ["and", 33.9, 34.1], ["with", 34.3, 34.5], ["every", 34.5, 34.7],
+      ["person", 34.7, 34.9], ["who", 34.9, 35.0], ["ignored", 35.0, 35.2],
+      ["him,", 35.2, 35.3], ["he", 35.3, 35.4], ["got", 35.4, 35.6],
+      ["a", 35.6, 35.7], ["little", 35.7, 35.9], ["more", 35.9, 36.1],
+      ["transparent.", 36.1, 36.6, "accent"],
+      ["I", 37.3, 37.35], ["walked", 37.35, 37.5], ["over", 37.5, 37.6],
+      ["and", 37.6, 37.7], ["said,", 37.7, 37.8], ["Hey,", 37.9, 38.0],
+      ["are", 38.0, 38.1], ["you", 38.1, 38.2], ["okay?", 38.2, 38.4],
+      ["He", 39.1, 39.15], ["looked", 39.15, 39.25], ["up", 39.25, 39.3],
+      ["at", 39.3, 39.4], ["me.", 39.4, 39.5], ["You", 40.0, 40.1],
+      ["can", 40.1, 40.2], ["see", 40.2, 40.4], ["me?", 40.4, 40.5, "accent"],
+      ["Uh,", 41.2, 41.3], ["yeah.", 41.4, 41.8],
+      ["He", 42.3, 42.4], ["grabbed", 42.4, 42.6], ["my", 42.6, 42.7],
+      ["arm.", 42.7, 43.0], ["Then", 43.3, 43.4], ["please", 43.4, 43.7],
+      ["don't", 43.7, 43.8], ["leave.", 43.8, 44.0],
+      ["I", 44.7, 44.8], ["took", 44.8, 44.85], ["him", 44.85, 44.9],
+      ["to", 44.9, 45.0], ["school,", 45.0, 45.2], ["but", 45.2, 45.3],
+      ["nobody", 45.3, 45.6], ["else", 45.6, 45.7], ["could", 45.7, 45.8],
+      ["see", 45.8, 45.9], ["him,", 45.9, 46.1], ["not", 46.2, 46.4],
+      ["even", 46.4, 46.6], ["Mr.", 46.6, 46.7], ["Carter.", 46.7, 47.0],
+      ["I", 47.7, 47.75], ["asked", 47.75, 47.9], ["the", 47.9, 47.95],
+      ["boy", 47.95, 48.0], ["what", 48.0, 48.1], ["his", 48.1, 48.2],
+      ["name", 48.2, 48.3], ["was.", 48.3, 48.4],
+      ["Oliver,", 49.0, 49.4, "accent"], ["he", 49.6, 49.7], ["whispered.", 49.7, 50.0],
+      ["Then", 50.5, 50.6], ["he", 50.6, 50.65], ["told", 50.65, 50.8],
+      ["me", 50.8, 50.85], ["something", 50.85, 51.0], ["that", 51.0, 51.1],
+      ["made", 51.1, 51.3], ["my", 51.3, 51.4], ["stomach", 51.4, 51.6],
+      ["drop.", 51.6, 51.8, "danger"],
+      ["My", 52.3, 52.4], ["mom", 52.4, 52.5], ["stopped", 52.5, 52.8],
+      ["talking", 52.8, 53.0], ["to", 53.0, 53.1], ["me", 53.1, 53.2],
+      ["yesterday.", 53.2, 53.5],
+      ["I", 54.1, 54.15], ["asked", 54.15, 54.3], ["her", 54.3, 54.4],
+      ["where", 54.4, 54.45], ["she", 54.45, 54.5], ["was.", 54.5, 54.8],
+      ["He", 55.3, 55.4], ["pointed", 55.4, 55.6], ["toward", 55.6, 55.7],
+      ["the", 55.7, 55.8], ["hospital", 55.8, 56.1], ["across", 56.1, 56.3],
+      ["the", 56.3, 56.4], ["street.", 56.4, 56.6],
+      ["So", 57.1, 57.2], ["after", 57.2, 57.4], ["school,", 57.4, 57.6],
+      ["I", 57.6, 57.65], ["took", 57.65, 57.8], ["him", 57.8, 57.85],
+      ["there.", 57.85, 58.0],
+      ["We", 58.4, 58.45], ["found", 58.45, 58.6], ["his", 58.6, 58.65],
+      ["mom", 58.65, 58.8], ["sitting", 58.8, 59.0], ["alone", 59.0, 59.2],
+      ["in", 59.2, 59.25], ["a", 59.25, 59.3], ["hospital", 59.3, 59.6],
+      ["room", 59.6, 59.7], ["staring", 59.7, 59.9], ["at", 59.9, 60.0],
+      ["an", 60.0, 60.05], ["empty", 60.05, 60.3], ["chair.", 60.3, 60.5],
+      ["Excuse", 61.0, 61.2], ["me,", 61.2, 61.3], ["I", 61.3, 61.4],
+      ["said,", 61.4, 61.6], ["Are", 61.7, 61.8], ["you", 61.8, 62.0],
+      ["Oliver's", 62.0, 62.2], ["mom?", 62.2, 62.5],
+      ["She", 62.9, 63.0], ["looked", 63.0, 63.1], ["at", 63.1, 63.2],
+      ["me", 63.2, 63.25], ["confused.", 63.25, 63.6],
+      ["Oliver?", 64.1, 64.5], ["I", 64.8, 64.85], ["don't", 64.85, 65.0],
+      ["know", 65.0, 65.1], ["anyone", 65.1, 65.3], ["named", 65.3, 65.5],
+      ["Oliver.", 65.5, 65.8],
+      ["Then", 66.1, 66.2], ["the", 66.2, 66.3], ["little", 66.3, 66.4],
+      ["boy", 66.4, 66.5], ["started", 66.5, 66.7], ["disappearing", 66.7, 67.0, "danger"],
+      ["again.", 67.0, 67.3],
+      ["I", 67.7, 67.8], ["grabbed", 67.8, 68.0], ["his", 68.0, 68.05],
+      ["hand", 68.05, 68.2], ["and", 68.2, 68.25], ["shouted,", 68.25, 68.5],
+      ["Look", 68.5, 68.7, "accent"], ["at", 68.7, 68.75], ["him.", 68.75, 68.9],
+      ["His", 69.6, 69.7], ["mom", 69.7, 69.8], ["slowly", 69.8, 70.3],
+      ["turned", 70.4, 70.6], ["toward", 70.6, 70.8], ["the", 70.8, 70.85],
+      ["empty", 70.85, 71.0], ["chair", 71.0, 71.3], ["and", 71.3, 71.5],
+      ["suddenly", 71.5, 71.8], ["her", 71.8, 72.0], ["eyes", 72.0, 72.2],
+      ["filled", 72.2, 72.4], ["with", 72.4, 72.6], ["tears.", 72.6, 72.9],
+      ["Oliver?", 73.3, 73.7, "accent"],
+      ["The", 74.0, 74.05], ["boy", 74.05, 74.2], ["became", 74.2, 74.4],
+      ["visible", 74.4, 74.6, "accent"], ["again.", 74.6, 74.8],
+      ["She", 75.2, 75.3], ["ran", 75.3, 75.4], ["over", 75.4, 75.5],
+      ["and", 75.5, 75.6], ["hugged", 75.6, 75.8], ["him.", 75.8, 75.9],
+      ["I", 76.5, 76.55], ["smiled.", 76.55, 76.8],
+      ["But", 77.2, 77.4], ["as", 77.4, 77.5], ["I", 77.5, 77.55],
+      ["turned", 77.55, 77.7], ["to", 77.7, 77.75], ["leave,", 77.75, 77.85],
+      ["I", 77.85, 77.9], ["noticed", 77.9, 78.1], ["something", 78.1, 78.3],
+      ["strange.", 78.3, 78.6, "danger"],
+      ["There", 79.2, 79.3], ["was", 79.3, 79.35], ["a", 79.35, 79.4],
+      ["photograph", 79.4, 79.8, "accent"], ["on", 79.8, 79.85],
+      ["her", 79.85, 79.9], ["bedside", 79.9, 80.2], ["table.", 80.2, 80.5],
+      ["It", 81.0, 81.1], ["showed", 81.1, 81.2], ["Oliver", 81.2, 81.5],
+      ["standing", 81.5, 81.8], ["beside", 81.8, 82.0], ["his", 82.0, 82.1],
+      ["mom.", 82.1, 82.4],
+      ["And", 82.8, 82.9], ["right", 82.9, 83.0], ["next", 83.0, 83.2],
+      ["to", 83.2, 83.25], ["them", 83.25, 83.5], ["was", 83.8, 83.9],
+      ["me.", 83.9, 84.2, "danger"],
+      ["I", 84.8, 84.85], ["picked", 84.85, 85.0], ["it", 85.0, 85.05], ["up.", 85.05, 85.2],
+      ["Wait,", 85.6, 86.0], ["how", 86.1, 86.2], ["am", 86.2, 86.3],
+      ["I", 86.3, 86.4], ["in", 86.4, 86.5], ["this", 86.5, 86.7],
+      ["picture?", 86.7, 87.1],
+      ["Oliver", 87.5, 87.7], ["looked", 87.7, 87.9], ["at", 87.9, 87.95],
+      ["his", 87.95, 88.0], ["mom.", 88.0, 88.4],
+      ["Then", 88.5, 88.6], ["he", 88.6, 88.7], ["looked", 88.7, 88.8],
+      ["at", 88.8, 88.9], ["me", 88.9, 89.0], ["and", 89.0, 89.1],
+      ["whispered,", 89.1, 89.5],
+      ["Because", 89.7, 90.0, "danger"], ["you", 90.0, 90.1, "danger"],
+      ["were", 90.1, 90.2, "danger"], ["the", 90.2, 90.3, "danger"],
+      ["first", 90.3, 90.6, "danger"], ["person", 90.6, 91.0, "danger"],
+      ["who", 91.0, 91.2, "danger"], ["ever", 91.2, 91.3, "danger"],
+      ["disappeared.", 91.3, 92.2, "danger"]
+    ];
+
+    function getActiveCaption(t) {
+      for (let i = 0; i < CAPTIONS.length; i++) {
+        const [word, start, end, style] = CAPTIONS[i];
+        if (t >= start && t <= end + 0.18) {
+          return { word, style: style || "", progress: Math.min(1, Math.max(0, (t - start) / Math.max(0.08, end - start))) };
+        }
+      }
+      if (t < 0.1) return { word: "IN THIS TOWN", style: "accent", progress: 1 };
+      return { word: "DISAPPEARED.", style: "danger", progress: 1 };
+    }
+
+    // =========================================================================
+    // 2. THREE.JS SCENE & KEYFRAMED CINEMATIC CAMERA
+    // =========================================================================
+    const glCanvas = document.getElementById("glCanvas");
+    const renderer = new THREE.WebGLRenderer({
+      canvas: glCanvas,
+      antialias: true,
+      preserveDrawingBuffer: true
+    });
+    renderer.setSize(1080, 1920, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d18);
+    scene.fog = new THREE.FogExp2(0x090d18, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(46, 1080 / 1920, 0.1, 160);
+
+    const hemiLight = new THREE.HemisphereLight(0x8ab4f8, 0x161b29, 0.95);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.25);
+    dirLight.position.set(8, 16, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.PointLight(0x38bdf8, 1.4, 24);
+    rimLight.position.set(-4, 4, -5);
+    scene.add(rimLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x141a26, roughness: 0.85 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Bus Stop Shelter
+    const busStop = new THREE.Group();
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.3 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 });
+    const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.8, 0.14), poleMat);
+    post1.position.set(-1.3, 1.4, -1.2);
+    const post2 = post1.clone();
+    post2.position.set(1.3, 1.4, -1.2);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 1.4), poleMat);
+    roof.position.set(0, 2.85, -0.7);
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.4, 0.06), glassMat);
+    backGlass.position.set(0, 1.4, -1.2);
+    const signBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.7, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, emissiveIntensity: 0.35 })
+    );
+    signBox.position.set(1.65, 2.2, -0.5);
+    busStop.add(post1, post2, roof, backGlass, signBox);
+    busStop.position.set(0, 0, -2.2);
+    scene.add(busStop);
+
+    // Hospital Chair + Bedside Photo
+    const hospitalGroup = new THREE.Group();
+    const chairMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 1.0, 1.0),
+      new THREE.MeshStandardMaterial({ color: 0x334155 })
+    );
+    chairMesh.position.set(-1.6, 0.5, -1.5);
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 1.1, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })
+    );
+    tableMesh.position.set(1.7, 0.55, -1.2);
+    const photoFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.58, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.45 })
+    );
+    photoFrame.position.set(1.7, 1.42, -1.2);
+    photoFrame.rotation.y = -0.35;
+    hospitalGroup.add(chairMesh, tableMesh, photoFrame);
+    hospitalGroup.visible = false;
+    scene.add(hospitalGroup);
+
+    // =========================================================================
+    // 3. CHARACTER RIGS + GITHUB API GLB LOADER
+    // =========================================================================
+    function createFallbackRig({ shirtColor = 0x3b82f6, pantsColor = 0x1e293b, hairColor = 0x1f1610, isGirl = false }) {
+      const rigGroup = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.6, transparent: true, opacity: 1 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7, transparent: true, opacity: 1 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.8, transparent: true, opacity: 1 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.9, transparent: true, opacity: 1 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.88, 0.36), shirtMat);
+      torso.position.y = 1.18;
+      torso.castShadow = true;
+      rigGroup.add(torso);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 1.88;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.52), skinMat);
+      head.castShadow = true;
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.56, isGirl ? 0.62 : 0.24, 0.56), hairMat);
+      hair.position.y = isGirl ? 0.04 : 0.2;
+      headGroup.add(head, hair);
+      rigGroup.add(headGroup);
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.2), shirtMat);
+      leftArm.position.set(-0.46, 1.2, 0);
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.2), shirtMat);
+      rightArm.position.set(0.46, 1.2, 0);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.24), pantsMat);
+      leftLeg.position.set(-0.18, 0.39, 0);
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.24), pantsMat);
+      rightLeg.position.set(0.18, 0.39, 0);
+
+      rigGroup.add(leftArm, rightArm, leftLeg, rightLeg);
+      return {
+        model: rigGroup,
+        parts: { torso, headGroup, leftArm, rightArm, leftLeg, rightLeg }
+      };
+    }
+
+    function createCharacterSlot({ scale = 1, shirtColor = 0x3b82f6, pantsColor = 0x1e293b, hairColor = 0x1f1610, isGirl = false }) {
+      const slot = new THREE.Group();
+      slot.scale.setScalar(scale);
+
+      const fallback = createFallbackRig({ shirtColor, pantsColor, hairColor, isGirl });
+      slot.add(fallback.model);
+
+      slot.userData = {
+        parts: fallback.parts,
+        customModel: null,
+        mixers: [],
+        setOpacity(alpha) {
+          slot.traverse((obj) => {
+            if (obj.isMesh && obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => {
+                m.transparent = true;
+                m.opacity = alpha;
+              });
+            }
+          });
+        },
+        attachGlb(gltf, tintHex = null) {
+          if (slot.userData.customModel) {
+            slot.remove(slot.userData.customModel);
+          }
+          fallback.model.visible = false;
+
+          const cloned = THREE.SkeletonUtils.clone(gltf.scene);
+          // Normalize height around ~1.9m
+          const box = new THREE.Box3().setFromObject(cloned);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          if (size.y > 0.01) {
+            const normScale = 1.9 / size.y;
+            cloned.scale.multiplyScalar(normScale);
+          }
+          const updatedBox = new THREE.Box3().setFromObject(cloned);
+          cloned.position.y -= updatedBox.min.y;
+
+          cloned.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (tintHex !== null && obj.material && obj.material.color) {
+                obj.material = obj.material.clone();
+                obj.material.color.lerp(new THREE.Color(tintHex), 0.35);
+              }
+            }
+          });
+
+          slot.add(cloned);
+          slot.userData.customModel = cloned;
+          slot.userData.parts = null;
+
+          if (gltf.animations && gltf.animations.length > 0) {
+            const mixer = new THREE.AnimationMixer(cloned);
+            const action = mixer.clipAction(gltf.animations[0]);
+            action.play();
+            slot.userData.mixers = [mixer];
+          }
+        }
+      };
+
+      return slot;
+    }
+
+    const narrator = createCharacterSlot({ scale: 1.0, shirtColor: 0x3b82f6, pantsColor: 0x1e293b });
+    narrator.position.set(-1.3, 0, 1.2);
+    scene.add(narrator);
+
+    const oliver = createCharacterSlot({ scale: 0.82, shirtColor: 0xf59e0b, pantsColor: 0x334155 });
+    oliver.position.set(0.2, 0, -1.3);
+    scene.add(oliver);
+
+    const girlChar = createCharacterSlot({ scale: 0.98, shirtColor: 0xec4899, pantsColor: 0x1e1b4b, hairColor: 0x3b1d14, isGirl: true });
+    girlChar.position.set(2.4, 0, 0.2);
+    scene.add(girlChar);
+
+    const passerby = createCharacterSlot({ scale: 1.02, shirtColor: 0x64748b, pantsColor: 0x0f172a });
+    passerby.position.set(-4.5, 0, -0.4);
+    scene.add(passerby);
+
+    const gltfLoader = new THREE.GLTFLoader();
+    const apiStatusBox = document.getElementById("apiStatusBox");
+
+    function parseGlbArrayBuffer(arrayBuffer) {
+      return new Promise((resolve, reject) => {
+        gltfLoader.parse(arrayBuffer, "", resolve, reject);
+      });
+    }
+
+    async function fetchFileArrayBuffer(apiItem) {
+      const candidateUrls = [
+        apiItem.download_url,
+        `https://raw.githubusercontent.com/Mahir-g9/mp4/main/${apiItem.path}`,
+        `https://cdn.jsdelivr.net/gh/Mahir-g9/mp4@main/${apiItem.path}`
+      ].filter(Boolean);
+
+      for (const url of candidateUrls) {
+        try {
+          const r = await fetch(url);
+          if (r.ok) return await r.arrayBuffer();
+        } catch (_) {}
+      }
+
+      if (apiItem.content) {
+        const binary = atob(apiItem.content.replace(/\n/g, ""));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes.buffer;
+      }
+
+      throw new Error(`Could not fetch ${apiItem.path}`);
+    }
+
+    async function loadGlbsFromGitHubApi() {
+      apiStatusBox.textContent = "GitHub API: Fetching Mahir-g9/mp4/assets...";
+      try {
+        const res = await fetch("https://api.github.com/repos/Mahir-g9/mp4/contents/assets?ref=main");
+        if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`);
+        const rootEntries = await res.json();
+
+        let glbItems = rootEntries.filter(
+          (f) => f.type === "file" && f.name.toLowerCase().endsWith(".glb")
+        );
+
+        const glbFolder = rootEntries.find(
+          (f) => f.type === "dir" && f.name.toLowerCase() === "glb"
+        );
+        if (glbFolder) {
+          const subRes = await fetch(`https://api.github.com/repos/Mahir-g9/mp4/contents/${encodeURIComponent(glbFolder.path)}?ref=main`);
+          if (subRes.ok) {
+            const subEntries = await subRes.json();
+            glbItems = glbItems.concat(
+              subEntries.filter((f) => f.type === "file" && f.name.toLowerCase().endsWith(".glb"))
+            );
+          }
+        }
+
+        const primaryItem =
+          glbItems.find((f) => f.name.toLowerCase().includes("roblox_r6_rigged")) || glbItems[0];
+
+        if (!primaryItem) {
+          apiStatusBox.innerHTML = "GitHub API: Connected, no <code>.glb</code> found in <code>assets/</code>. Using fallback rigs.";
+          return;
+        }
+
+        const boyBuffer = await fetchFileArrayBuffer(primaryItem);
+        const boyGltf = await parseGlbArrayBuffer(boyBuffer);
+
+        narrator.userData.attachGlb(boyGltf, null);
+        oliver.userData.attachGlb(boyGltf, 0xf59e0b);
+        passerby.userData.attachGlb(boyGltf, 0x64748b);
+
+        const girlItem = glbItems.find(
+          (f) => f.path !== primaryItem.path && /girl|fem|woman|lady/i.test(f.name)
+        );
+        if (girlItem) {
+          const girlBuffer = await fetchFileArrayBuffer(girlItem);
+          const girlGltf = await parseGlbArrayBuffer(girlBuffer);
+          girlChar.userData.attachGlb(girlGltf, null);
+          apiStatusBox.innerHTML = `GitHub API Loaded:<br/>• Boy/Rig: <code>${primaryItem.path}</code><br/>• Girl GLB: <code>${girlItem.path}</code>`;
+        } else {
+          girlChar.userData.attachGlb(boyGltf, 0xec4899);
+          apiStatusBox.innerHTML = `GitHub API Loaded:<br/>• Rig: <code>${primaryItem.path}</code><br/>• Girl slot: cloned from rig (or pick Girl GLB override)`;
+        }
+      } catch (err) {
+        apiStatusBox.innerHTML = `GitHub API fallback active (${err.message}). Using procedural rigs / local override.`;
+      }
+    }
+
+    function updateLocomotion(char, t, dt, speed, phaseOffset = 0) {
+      if (char.userData.mixers && char.userData.mixers.length) {
+        char.userData.mixers.forEach((m) => m.update(dt * (speed > 0.05 ? 1.4 : 0.4)));
+      }
+      const parts = char.userData.parts;
+      if (!parts) return;
+      const swing = Math.sin(t * (speed > 0.05 ? 9.5 : 2.2) + phaseOffset);
+      if (speed > 0.05) {
+        parts.leftLeg.rotation.x = swing * 0.65;
+        parts.rightLeg.rotation.x = -swing * 0.65;
+        parts.leftArm.rotation.x = -swing * 0.55;
+        parts.rightArm.rotation.x = swing * 0.55;
+        parts.torso.position.y = 1.18 + Math.abs(Math.cos(t * 9.5 + phaseOffset)) * 0.05;
+      } else {
+        parts.leftLeg.rotation.x *= 0.85;
+        parts.rightLeg.rotation.x *= 0.85;
+        parts.leftArm.rotation.x = Math.sin(t * 2.0 + phaseOffset) * 0.06;
+        parts.rightArm.rotation.x = -Math.sin(t * 2.0 + phaseOffset) * 0.06;
+        parts.torso.position.y = 1.18 + Math.sin(t * 2.2 + phaseOffset) * 0.02;
+      }
+    }
+
+    // =========================================================================
+    // 4. KEYFRAMED CAMERA SYSTEM
+    // =========================================================================
+    const CAMERA_KEYFRAMES = [
+      { t: 0.0,  pos: [0.0, 2.3, 6.2],  look: [0.0, 1.3, 0.0] },
+      { t: 6.0,  pos: [1.8, 2.1, 5.2],  look: [0.2, 1.3, -0.5] },
+      { t: 12.0, pos: [2.9, 1.9, 3.8],  look: [2.2, 1.4, 0.2] },
+      { t: 18.0, pos: [-2.1, 2.0, 4.4], look: [-1.1, 1.3, 0.4] },
+      { t: 29.5, pos: [0.4, 2.4, 6.6],  look: [0.1, 1.2, -1.2] },
+      { t: 37.3, pos: [-0.6, 1.7, 3.3], look: [0.1, 1.1, -1.2] },
+      { t: 45.0, pos: [1.4, 2.0, 4.6],  look: [-0.3, 1.3, -0.4] },
+      { t: 58.4, pos: [0.0, 2.2, 5.4],  look: [0.2, 1.2, -1.2] },
+      { t: 68.0, pos: [-1.2, 1.8, 3.6], look: [0.4, 1.2, -1.2] },
+      { t: 79.2, pos: [2.3, 1.75, 0.4], look: [1.7, 1.42, -1.2] },
+      { t: 86.0, pos: [1.5, 1.65, 1.6], look: [0.4, 1.2, -1.1] },
+      { t: 92.2, pos: [0.0, 1.9, 3.8],  look: [0.0, 1.2, -0.8] }
+    ];
+
+    function applyCameraKeyframes(t) {
+      let a = CAMERA_KEYFRAMES[0];
+      let b = CAMERA_KEYFRAMES[CAMERA_KEYFRAMES.length - 1];
+      for (let i = 0; i < CAMERA_KEYFRAMES.length - 1; i++) {
+        if (t >= CAMERA_KEYFRAMES[i].t && t <= CAMERA_KEYFRAMES[i + 1].t) {
+          a = CAMERA_KEYFRAMES[i];
+          b = CAMERA_KEYFRAMES[i + 1];
+          break;
+        }
+      }
+      const span = Math.max(0.001, b.t - a.t);
+      const raw = Math.min(1, Math.max(0, (t - a.t) / span));
+      const ease = raw * raw * (3 - 2 * raw);
+
+      const px = a.pos[0] + (b.pos[0] - a.pos[0]) * ease;
+      const py = a.pos[1] + (b.pos[1] - a.pos[1]) * ease;
+      const pz = a.pos[2] + (b.pos[2] - a.pos[2]) * ease;
+
+      const lx = a.look[0] + (b.look[0] - a.look[0]) * ease;
+      const ly = a.look[1] + (b.look[1] - a.look[1]) * ease;
+      const lz = a.look[2] + (b.look[2] - a.look[2]) * ease;
+
+      const shake = t >= 84.0 ? Math.sin(t * 44) * 0.045 : 0;
+      camera.position.set(px + Math.sin(t * 0.7) * 0.08 + shake, py + Math.cos(t * 0.9) * 0.05, pz);
+      camera.lookAt(lx, ly, lz);
+    }
+
+    // =========================================================================
+    // 5. STORY CHOREOGRAPHY
+    // =========================================================================
+    function updateScene(t, dt) {
+      applyCameraKeyframes(t);
+
+      const inHospital = t >= 58.0;
+      busStop.visible = !inHospital;
+      hospitalGroup.visible = inHospital;
+
+      if (t >= 29.0 && t <= 44.0) {
+        passerby.visible = true;
+        const p = (t - 29.0) / 15.0;
+        passerby.position.x = -4.5 + p * 9.5;
+        passerby.rotation.y = Math.PI / 2;
+        updateLocomotion(passerby, t, dt, 1.0, 0.4);
+      } else {
+        passerby.visible = false;
+      }
+
+      if (t < 37.0) {
+        narrator.position.set(-1.3, 0, 1.2);
+        narrator.rotation.y = 0.35;
+        updateLocomotion(narrator, t, dt, 0);
+      } else if (t < 58.0) {
+        narrator.position.set(-0.55, 0, -1.15);
+        narrator.rotation.y = 0.8;
+        updateLocomotion(narrator, t, dt, 0);
+      } else {
+        narrator.position.set(-0.5, 0, -0.7);
+        narrator.rotation.y = 0.6;
+        updateLocomotion(narrator, t, dt, 0);
+      }
+
+      const narratorAlpha = t >= 89.7 ? Math.max(0.08, 1 - (t - 89.7) / 2.0) : 1.0;
+      narrator.userData.setOpacity(narratorAlpha);
+
+      let oliverAlpha = 1.0;
+      if (t >= 32.0 && t < 37.3) {
+        oliverAlpha = Math.max(0.22, 1.0 - (t - 32.0) * 0.14);
+      } else if (t >= 37.3 && t < 66.0) {
+        oliverAlpha = 0.62;
+      } else if (t >= 66.0 && t < 73.5) {
+        oliverAlpha = Math.max(0.16, 0.62 - (t - 66.0) * 0.12);
+      } else if (t >= 73.5) {
+        oliverAlpha = Math.min(1.0, 0.16 + (t - 73.5) * 0.55);
+      }
+      oliver.userData.setOpacity(oliverAlpha);
+      oliver.position.set(inHospital ? -1.4 : 0.2, 0, -1.35);
+      updateLocomotion(oliver, t, dt, 0, 1.1);
+
+      if (t >= 11.6 && t <= 17.5) {
+        girlChar.visible = true;
+        girlChar.position.set(2.2, 0, 0.2);
+        girlChar.rotation.y = -0.4;
+        updateLocomotion(girlChar, t, dt, 0, 2.0);
+      } else if (inHospital) {
+        girlChar.visible = true;
+        girlChar.position.set(t >= 75.2 ? -1.05 : 0.65, 0, -1.35);
+        girlChar.rotation.y = t >= 69.6 ? -Math.PI / 2 : 0.2;
+        updateLocomotion(girlChar, t, dt, t >= 75.2 && t <= 76.2 ? 0.8 : 0, 2.0);
+      } else {
+        girlChar.visible = false;
+      }
+    }
+
+    // =========================================================================
+    // 6. UI, LOCAL OVERRIDES, CAPTIONS & MP4 EXPORT
+    // =========================================================================
+    const stageEl = document.getElementById("stage");
+    const capWordEl = document.getElementById("capWord");
+    const voAudio = document.getElementById("voAudio");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnRestart = document.getElementById("btnRestart");
+    const btnAssets = document.getElementById("btnAssets");
+    const btnReloadApi = document.getElementById("btnReloadApi");
+    const btnDownloadMp4 = document.getElementById("btnDownloadMp4");
+    const assetDrawer = document.getElementById("assetDrawer");
+    const exportStatus = document.getElementById("exportStatus");
+    const exportStatusText = document.getElementById("exportStatusText");
+
+    let isPlaying = false;
+    let isExporting = false;
+    let storyTime = 0;
+    let lastFrameMs = performance.now();
+    let uploadedAudioFile = null;
+
+    function fitStage() {
+      const scale = Math.min(window.innerWidth / 1080, window.innerHeight / 1920);
+      stageEl.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener("resize", fitStage);
+    fitStage();
+
+    btnAssets.addEventListener("click", () => assetDrawer.classList.toggle("open"));
+    btnReloadApi.addEventListener("click", () => loadGlbsFromGitHubApi());
+
+    document.getElementById("inputAudio").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      uploadedAudioFile = file;
+      voAudio.src = URL.createObjectURL(file);
+    });
+
+    function bindLocalGlbOverride(inputId, slots) {
+      document.getElementById(inputId).addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        const gltf = await parseGlbArrayBuffer(buf);
+        slots.forEach(({ slot, tint }) => slot.userData.attachGlb(gltf, tint));
+      });
+    }
+
+    bindLocalGlbOverride("inputBoyGlb", [
+      { slot: narrator, tint: null },
+      { slot: oliver, tint: 0xf59e0b },
+      { slot: passerby, tint: 0x64748b }
+    ]);
+    bindLocalGlbOverride("inputGirlGlb", [{ slot: girlChar, tint: null }]);
+
+    document.getElementById("inputTexPng").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const tex = new THREE.TextureLoader().load(URL.createObjectURL(file));
+      ground.material.map = tex;
+      ground.material.needsUpdate = true;
+    });
+
+    function startPlayback(fromStart = false) {
+      if (fromStart) storyTime = 0;
+      isPlaying = true;
+      lastFrameMs = performance.now();
+      btnPlay.textContent = "⏸ Pause";
+      if (voAudio.src) {
+        voAudio.currentTime = storyTime;
+        voAudio.play().catch(() => {});
+      }
+    }
+
+    function pausePlayback() {
+      isPlaying = false;
+      btnPlay.textContent = "▶ Play";
+      if (!voAudio.paused) voAudio.pause();
+    }
+
+    btnPlay.addEventListener("click", () => {
+      if (isExporting) return;
+      if (isPlaying) pausePlayback();
+      else startPlayback(storyTime >= STORY_DURATION);
+    });
+
+    btnRestart.addEventListener("click", () => {
+      if (isExporting) return;
+      startPlayback(true);
+    });
+
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = 1080;
+    exportCanvas.height = 1920;
+    const exportCtx = exportCanvas.getContext("2d");
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function renderCompositeFrame(cap) {
+      exportCtx.clearRect(0, 0, 1080, 1920);
+      exportCtx.drawImage(glCanvas, 0, 0, 1080, 1920);
+
+      const grad = exportCtx.createRadialGradient(540, 864, 520, 540, 864, 1120);
+      grad.addColorStop(0, "rgba(0,0,0,0)");
+      grad.addColorStop(1, "rgba(2,4,10,0.72)");
+      exportCtx.fillStyle = grad;
+      exportCtx.fillRect(0, 0, 1080, 1920);
+
+      const text = cap.word.toUpperCase();
+      exportCtx.save();
+      exportCtx.font = "900 74px -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+      exportCtx.textAlign = "center";
+      exportCtx.textBaseline = "middle";
+
+      const metrics = exportCtx.measureText(text);
+      const padX = 42;
+      const boxW = Math.min(960, metrics.width + padX * 2);
+      const boxH = 122;
+      const boxX = (1080 - boxW) / 2;
+      const boxY = 1920 - 240 - boxH;
+
+      drawRoundedRect(exportCtx, boxX, boxY, boxW, boxH, 24);
+      exportCtx.fillStyle = "rgba(6, 9, 18, 0.82)";
+      exportCtx.fill();
+
+      exportCtx.lineWidth = 3;
+      exportCtx.strokeStyle =
+        cap.style === "danger"
+          ? "rgba(255, 92, 119, 0.65)"
+          : cap.style === "accent"
+          ? "rgba(110, 231, 255, 0.55)"
+          : "rgba(255, 255, 255, 0.2)";
+      exportCtx.stroke();
+
+      exportCtx.fillStyle =
+        cap.style === "danger"
+          ? "#ff5c77"
+          : cap.style === "accent"
+          ? "#6ee7ff"
+          : "#ffffff";
+      exportCtx.fillText(text, 540, boxY + boxH / 2 + 3);
+      exportCtx.restore();
+    }
+
+    btnDownloadMp4.addEventListener("click", async () => {
+      if (isExporting) return;
+      isExporting = true;
+      btnDownloadMp4.disabled = true;
+      btnPlay.disabled = true;
+      btnRestart.disabled = true;
+      assetDrawer.classList.remove("open");
+
+      exportStatus.classList.add("show");
+      exportStatusText.textContent = "Recording 3D scenes + captions (0%)...";
+
+      const stream = exportCanvas.captureStream(30);
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 6_000_000
+      });
+
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        try {
+          exportStatusText.textContent = "Converting to MP4 on server...";
+          const webmBlob = new Blob(chunks, { type: mimeType });
+          const formData = new FormData();
+          formData.append("video", webmBlob, "capture.webm");
+          if (uploadedAudioFile) {
+            formData.append("audio", uploadedAudioFile, uploadedAudioFile.name);
+          }
+
+          const resp = await fetch("/api/render-mp4", {
+            method: "POST",
+            body: formData
+          });
+
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson.error || `HTTP ${resp.status}`);
+          }
+
+          const mp4Blob = await resp.blob();
+          const dlUrl = URL.createObjectURL(mp4Blob);
+          const a = document.createElement("a");
+          a.href = dlUrl;
+          a.download = "in-this-town-invisible-rule.mp4";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(dlUrl);
+
+          exportStatusText.textContent = "✅ MP4 downloaded!";
+          setTimeout(() => exportStatus.classList.remove("show"), 3000);
+        } catch (err) {
+          exportStatusText.textContent = "❌ Export failed: " + err.message;
+          setTimeout(() => exportStatus.classList.remove("show"), 5000);
+        } finally {
+          isExporting = false;
+          btnDownloadMp4.disabled = false;
+          btnPlay.disabled = false;
+          btnRestart.disabled = false;
+          pausePlayback();
+        }
+      };
+
+      storyTime = 0;
+      isPlaying = true;
+      lastFrameMs = performance.now();
+      if (voAudio.src) {
+        voAudio.currentTime = 0;
+        voAudio.play().catch(() => {});
+      }
+
+      recorder.start(250);
+
+      const monitor = setInterval(() => {
+        const pct = Math.min(100, Math.round((storyTime / STORY_DURATION) * 100));
+        exportStatusText.textContent = `Recording 3D scenes + captions (${pct}%)...`;
+        if (storyTime >= STORY_DURATION) {
+          clearInterval(monitor);
+          if (!voAudio.paused) voAudio.pause();
+          recorder.stop();
+        }
+      }, 250);
+    });
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+
+      if (isPlaying) {
+        if (voAudio.src && !voAudio.paused && !isNaN(voAudio.currentTime)) {
+          storyTime = voAudio.currentTime;
+        } else {
+          storyTime += dt;
+        }
+        if (storyTime >= STORY_DURATION) {
+          storyTime = STORY_DURATION;
+          if (!isExporting) pausePlayback();
+        }
+      }
+
+      updateScene(storyTime, dt);
+      renderer.render(scene, camera);
+
+      const cap = getActiveCaption(storyTime);
+      capWordEl.textContent = cap.word;
+      capWordEl.className = cap.style;
+
+      if (isExporting) {
+        renderCompositeFrame(cap);
+      }
+    }
+
+    loadGlbsFromGitHubApi();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
